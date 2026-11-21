@@ -1,16 +1,50 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
+
+interface ServiceRecordItem {
+  id: string;
+  garageName: string;
+  serviceDate: string;
+  mileage: number | null;
+  description: string;
+  partsReplaced: string | null;
+  labourCost: string | number | null;
+  partsCost: string | number | null;
+  invoiceNumber: string | null;
+  status: string;
+}
+
+interface OwnershipItem {
+  id: string;
+  startDate: string;
+  endDate: string | null;
+  isCurrent: boolean;
+  user: {
+    name: string;
+  };
+}
+
+interface VehicleDetail {
+  id: string;
+  registrationNo: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  chassisNumber: string | null;
+  serviceRecords?: ServiceRecordItem[];
+  ownerships?: OwnershipItem[];
+}
 
 export default function VehicleProfile() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
 
-  const [vehicle, setVehicle] = useState<any>(null);
+  const [vehicle, setVehicle] = useState<VehicleDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -32,7 +66,7 @@ export default function VehicleProfile() {
   const totalCost =
     (Number(labourCost) || 0) + (Number(partsCost) || 0);
 
-  async function loadVehicle() {
+  const loadVehicle = useCallback(async () => {
     try {
       const response = await fetch(`/api/vehicles/${id}`);
       const result = await response.json();
@@ -49,10 +83,33 @@ export default function VehicleProfile() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
 
   useEffect(() => {
-    if (id) loadVehicle();
+    if (!id) return;
+    let active = true;
+    (async () => {
+      try {
+        const response = await fetch(`/api/vehicles/${id}`);
+        const result = await response.json();
+        if (!active) return;
+
+        if (!response.ok) {
+          setError(result.message || "Vehicle not found.");
+          return;
+        }
+
+        setVehicle(result.data);
+        setError("");
+      } catch {
+        if (active) setError("Unable to connect to the server.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   async function handleAddService(event: FormEvent<HTMLFormElement>) {
@@ -210,7 +267,7 @@ export default function VehicleProfile() {
                   Add Service Record
                 </h3>
                 <p className="mt-1 text-sm text-slate-400">
-                  Add a service entry to this vehicle's history.
+                  Add a service entry to this vehicle&apos;s history.
                 </p>
               </div>
 
@@ -362,7 +419,7 @@ export default function VehicleProfile() {
                   No service records have been added yet.
                 </p>
               ) : (
-                vehicle.serviceRecords.map((record: any) => {
+                (vehicle.serviceRecords ?? []).map((record: ServiceRecordItem) => {
                   const labour = Number(record.labourCost ?? 0);
                   const parts = Number(record.partsCost ?? 0);
                   const total = labour + parts;
@@ -435,7 +492,7 @@ export default function VehicleProfile() {
                   Owner information has not been added yet.
                 </p>
               ) : (
-                vehicle.ownerships.map((owner: any) => (
+                (vehicle.ownerships ?? []).map((owner: OwnershipItem) => (
                   <div
                     key={owner.id}
                     className="mt-4 rounded-xl bg-[#0B1018] p-4"

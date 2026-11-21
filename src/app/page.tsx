@@ -4,12 +4,31 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+interface ServiceRecordSummary {
+  id: string;
+  garageName: string;
+  serviceDate: string;
+  mileage: number | null;
+  description: string;
+  status: string;
+}
+
+interface VehicleSearchResult {
+  id: string;
+  registrationNo: string;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  chassisNumber: string | null;
+  serviceRecords?: ServiceRecordSummary[];
+}
+
 export default function Home() {
   const router = useRouter();
 
   const [language, setLanguage] = useState<"EN" | "SI">("EN");
   const [search, setSearch] = useState("");
-  const [searchResult, setSearchResult] = useState<any>(null);
+  const [searchResult, setSearchResult] = useState<VehicleSearchResult | null>(null);
   const [searchError, setSearchError] = useState("");
   const [searchLoading, setSearchLoading] = useState(false);
 
@@ -431,7 +450,7 @@ export default function Home() {
                           No service records yet.
                         </p>
                       ) : (
-                        (searchResult.serviceRecords ?? []).map((record: any) => (
+                        (searchResult.serviceRecords ?? []).map((record: ServiceRecordSummary) => (
                           <div
                             key={record.id}
                             className="mt-3 border-b border-white/5 pb-3 last:border-0"
