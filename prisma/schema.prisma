@@ -1,7 +1,7 @@
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -14,11 +14,54 @@ enum RecordStatus {
   OWNER_NOTE
 }
 
+enum JobStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  VERIFIED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  OTHER
+}
+
 model User {
   id        String   @id @default(cuid())
   name      String
   email     String?  @unique
+  phone     String?
+  nic       String?  @unique
+  address   String?
   vehicles  VehicleOwnership[]
+  jobCards  JobCard[]
+  invoices  Invoice[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -32,6 +75,8 @@ model Vehicle {
   chassisNumber    String?         @unique
   ownerships       VehicleOwnership[]
   serviceRecords   ServiceRecord[]
+  jobCards         JobCard[]
+  invoices         Invoice[]
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 }
@@ -50,7 +95,6 @@ model VehicleOwnership {
   createdAt  DateTime @default(now())
 }
 
-
 model ServiceRecord {
   id            String       @id @default(cuid())
   vehicleId     String
@@ -67,6 +111,146 @@ model ServiceRecord {
   status        RecordStatus @default(DRAFT)
 
   vehicle       Vehicle      @relation(fields: [vehicleId], references: [id])
+  jobCard       JobCard?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @default(now()) @updatedAt
 }
+
+model JobCard {
+  id                      String             @id @default(cuid())
+  jobNumber               String             @unique
+  vehicleId               String
+  customerId              String?
+  garageName              String             @default("Vehicle Passport Garage")
+  mileage                 Int?
+  customerComplaints      String?
+  initialInspectionNotes  String?
+  requestedServices       String?
+  estimatedCompletionDate DateTime?
+  assignedTechnician      String?
+  additionalNotes         String?
+  status                  JobStatus          @default(DRAFT)
+
+  startedAt               DateTime?
+  completedAt             DateTime?
+  verifiedAt              DateTime?
+  verifiedBy              String?
+  cancelledAt             DateTime?
+  statusUpdatedAt         DateTime           @default(now())
+
+  serviceRecordId         String?            @unique
+  serviceRecord           ServiceRecord?     @relation(fields: [serviceRecordId], references: [id])
+
+  vehicle                 Vehicle            @relation(fields: [vehicleId], references: [id])
+  customer                User?              @relation(fields: [customerId], references: [id])
+  tasks                   JobTask[]
+  parts                   JobPart[]
+  statusLogs              JobStatusHistory[]
+  invoices                Invoice[]
+
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+}
+
+model JobTask {
+  id                 String     @id @default(cuid())
+  jobCardId          String
+  description        String
+  labourCost         Decimal    @default(0) @db.Decimal(12, 2)
+  assignedTechnician String?
+  status             TaskStatus @default(PENDING)
+  completionNotes    String?
+
+  jobCard            JobCard    @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+}
+
+model JobPart {
+  id         String   @id @default(cuid())
+  jobCardId  String
+  partName   String
+  partNumber String?
+  quantity   Int      @default(1)
+  unitPrice  Decimal  @db.Decimal(12, 2)
+  totalPrice Decimal  @db.Decimal(12, 2)
+
+  jobCard    JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model JobStatusHistory {
+  id         String     @id @default(cuid())
+  jobCardId  String
+  fromStatus JobStatus?
+  toStatus   JobStatus
+  changedBy  String?
+  note       String?
+  changedAt  DateTime   @default(now())
+
+  jobCard    JobCard    @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id                String        @id @default(cuid())
+  invoiceNumber     String        @unique
+  jobCardId         String
+  vehicleId         String
+  customerId        String
+  replacesInvoiceId String?       @unique
+
+  garageName    String        @default("Vehicle Passport Garage")
+  garagePhone   String?
+  garageEmail   String?
+  garageAddress String?
+
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime?
+
+  labourSubtotal Decimal      @default(0) @db.Decimal(12, 2)
+  partsSubtotal  Decimal      @default(0) @db.Decimal(12, 2)
+  discount       Decimal      @default(0) @db.Decimal(12, 2)
+  taxRate        Decimal      @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal      @default(0) @db.Decimal(12, 2)
+  grandTotal     Decimal      @default(0) @db.Decimal(12, 2)
+  paidAmount     Decimal      @default(0) @db.Decimal(12, 2)
+  balanceDue     Decimal      @default(0) @db.Decimal(12, 2)
+
+  status            InvoiceStatus @default(ISSUED)
+  paymentStatus     PaymentStatus @default(UNPAID)
+  notes             String?
+  lineItemsSnapshot Json?
+  cancelledAt       DateTime?
+  cancelReason      String?
+
+  jobCard           JobCard       @relation(fields: [jobCardId], references: [id])
+  vehicle           Vehicle       @relation(fields: [vehicleId], references: [id])
+  customer          User          @relation(fields: [customerId], references: [id])
+  replacesInvoice   Invoice?      @relation("InvoiceReplacement", fields: [replacesInvoiceId], references: [id], onDelete: SetNull)
+  replacedByInvoice Invoice?      @relation("InvoiceReplacement")
+  payments          Payment[]
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([jobCardId])
+  @@unique([jobCardId], where: { status: { not: "CANCELLED" } })
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  invoiceId       String
+  amount          Decimal       @db.Decimal(12, 2)
+  isRefund        Boolean       @default(false)
+  method          PaymentMethod
+  paymentDate     DateTime      @default(now())
+  referenceNumber String?
+  notes           String?
+  recordedBy      String?
+
+  invoice         Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  createdAt       DateTime      @default(now())
+}
+

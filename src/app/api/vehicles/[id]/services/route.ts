@@ -1,12 +1,12 @@
-
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { DatabaseNotConfiguredError, getPrisma } from "@/lib/prisma";
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = getPrisma();
     const { id } = await params;
     const body = await request.json();
 
@@ -69,9 +69,7 @@ export async function POST(
     const month = Number(dateMatch[2]);
     const day = Number(dateMatch[3]);
 
-    const serviceDate = new Date(
-      Date.UTC(year, month - 1, day, 12)
-    );
+    const serviceDate = new Date(Date.UTC(year, month - 1, day, 12));
 
     if (
       serviceDate.getUTCFullYear() !== year ||
@@ -120,6 +118,17 @@ export async function POST(
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "DATABASE_NOT_CONFIGURED",
+          message: error.message,
+        },
+        { status: 503 }
+      );
+    }
+
     console.error("Service record error:", error);
 
     return NextResponse.json(
